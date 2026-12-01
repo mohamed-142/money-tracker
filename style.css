@@ -172,6 +172,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label.chip:fo
 .btn.exp { background: var(--exp-bg); color: var(--exp-text); border-color: transparent; }
 .btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
 .btn.danger { color: var(--danger); flex: none; }
+.btn.danger-fill { background: var(--danger); color: #fff; border-color: transparent; }
 .btn.block { width: 100%; }
 .btns { display: flex; gap: 8px; }
 
@@ -190,6 +191,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label.chip:fo
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: 12px;
 }
+#confirmRoot .backdrop { z-index: 15; }
+.confirm-msg { margin: 4px 0; font-size: 16px; font-weight: 500; text-align: center; }
 .sheet h2 { margin: 0; font-size: 18px; font-weight: 600; }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }

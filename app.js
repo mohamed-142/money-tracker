@@ -403,6 +403,27 @@
   function openSheet(s) { state.sheet = s; renderSheet(); }
   function closeSheet() { state.sheet = null; renderSheet(); }
 
+  // In-app confirmation, used instead of the browser's confirm() popup.
+  let confirmResolve = null;
+  function ask(message, okLabel = 'حذف', danger = true) {
+    return new Promise((resolve) => {
+      confirmResolve = resolve;
+      $('#toast').hidden = true; // a leftover toast would sit on top of the question
+      $('#confirmRoot').innerHTML = `<div class="backdrop" data-confirm-backdrop>
+        <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmMsg">
+          <p class="confirm-msg" id="confirmMsg">${esc(message)}</p>
+          <div class="btns"><button type="button" class="btn" data-action="confirm-no">إلغاء</button>
+          <button type="button" class="btn ${danger ? 'danger-fill' : 'primary'}" data-action="confirm-yes">${esc(okLabel)}</button></div>
+        </div></div>`;
+      $('#confirmRoot [data-action="confirm-no"]').focus();
+    });
+  }
+  function answer(value) {
+    $('#confirmRoot').innerHTML = '';
+    const resolve = confirmResolve; confirmResolve = null;
+    if (resolve) resolve(value);
+  }
+
   let toastTimer;
   function toast(msg) {
     const el = $('#toast');
@@ -472,17 +493,17 @@
     save(); closeSheet(); render(); toast('اتحفظ');
   }
 
-  function deleteEntry() {
+  async function deleteEntry() {
     const s = state.sheet;
     if (!s || !s.id) return;
     if (s.kind === 'tx') {
-      if (!confirm('تحذف الحركة دي؟')) return;
+      if (!(await ask('تحذف الحركة دي؟'))) return;
       data.tx = data.tx.filter((x) => x.id !== s.id);
     } else {
       const u = data.usd.find((x) => x.id === s.id);
       if (!u) return;
       if (!usdStaysOk(u, null)) { toast('ما ينفعش: رصيد الدولار هيبقى بالسالب.'); return; }
-      if (!confirm(u.kind === 'convert' ? 'تحذف التحويل؟ الدخل المرتبط بيه هيتحذف كمان.' : 'تحذف الحركة دي؟')) return;
+      if (!(await ask(u.kind === 'convert' ? 'تحذف التحويل؟ الدخل المرتبط بيه هيتحذف كمان.' : 'تحذف الحركة دي؟'))) return;
       data.usd = data.usd.filter((x) => x.id !== u.id);
       if (u.kind === 'convert') data.tx = data.tx.filter((x) => x.id !== u.txId);
     }
@@ -511,13 +532,13 @@
     if (c) c.name = name;
     state.editCat = null; save(); render();
   }
-  function deleteCat(id) {
+  async function deleteCat(id) {
     const type = state.catTab;
     const c = data.categories[type].find((x) => x.id === id);
     if (!c) return;
     const used = data.tx.filter((t) => t.type === type && t.catId === id).length;
     const msg = used ? `تحذف "${c.name}"؟ فيه ${D(used)} حركة هتبقى "${NO_CAT}".` : `تحذف "${c.name}"؟`;
-    if (!confirm(msg)) return;
+    if (!(await ask(msg))) return;
     data.categories[type] = data.categories[type].filter((x) => x.id !== id);
     save(); render();
   }
@@ -533,11 +554,11 @@
   }
   function importData(file) {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       let parsed;
       try { parsed = JSON.parse(reader.result); } catch (e) { toast('الملف ده مش نسخة صحيحة.'); return; }
       if (!parsed || !Array.isArray(parsed.tx) || !parsed.categories) { toast('الملف ده مش نسخة صحيحة.'); return; }
-      if (!confirm('الاسترجاع هيستبدل كل البيانات الحالية. تكمل؟')) return;
+      if (!(await ask('الاسترجاع هيستبدل كل البيانات الحالية. تكمل؟', 'استرجاع', false))) return;
       data = normalize(parsed);
       save(); render(); toast('النسخة اتسترجعت');
     };
@@ -546,6 +567,7 @@
 
   // ---------- events ----------
   document.addEventListener('click', (e) => {
+    if (e.target.matches('[data-confirm-backdrop]')) { answer(false); return; }
     if (e.target.matches('[data-backdrop]')) { closeSheet(); return; }
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -562,6 +584,8 @@
       case 'add-convert': openSheet({ kind: 'convert' }); break;
       case 'edit-usd': { const u = data.usd.find((x) => x.id === a.id); if (u) openSheet({ kind: u.kind === 'convert' ? 'convert' : 'usd', id: u.id }); break; }
       case 'close-sheet': closeSheet(); break;
+      case 'confirm-yes': answer(true); break;
+      case 'confirm-no': answer(false); break;
       case 'delete-entry': deleteEntry(); break;
       case 'cats-from-sheet': state.sheet = null; state.screen = 'cats'; state.catTab = a.type; render(); break;
       case 'cat-tab': state.catTab = a.type; state.editCat = null; render(); break;
@@ -599,7 +623,11 @@
     data[key] = n; save(); toast('اتحفظ');
   });
 
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.sheet) closeSheet(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (confirmResolve) answer(false);
+    else if (state.sheet) closeSheet();
+  });
 
   $('#importFile').addEventListener('change', (e) => {
     const file = e.target.files[0];
