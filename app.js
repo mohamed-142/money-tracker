@@ -105,7 +105,7 @@
   }
 
   // ---------- view state ----------
-  const state = { screen: 'home', mode: 'month', date: todayStr(), catTab: 'expense', editCat: null, sheet: null, filter: null };
+  const state = { screen: 'home', mode: 'day', date: todayStr(), catTab: 'expense', editCat: null, sheet: null, filter: null };
 
   function range(mode = state.mode, date = state.date) {
     const d = parseYmd(date); const y = d.getFullYear(); const m = d.getMonth();
@@ -266,11 +266,11 @@
     if (mode === 'day') {
       const m = range('month');
       const sofar = txIn(m.from, state.date);
+      // No income tile here: income belongs to the month, a day only needs what was spent.
       tiles = `<div class="grid2">
-          ${typeTile('inc', 'income', 'دخل اليوم', inc)}
           ${typeTile('exp', 'expense', 'مصروف اليوم', exp)}
-        </div>
-        <div class="tile"><div class="k">فاضل من دخل الشهر</div><div class="v">${num(total(sofar, 'income') - total(sofar, 'expense'))}</div><div class="s">لحد يوم ${dayLabel(state.date)}</div></div>`;
+          <div class="tile"><div class="k">فاضل من دخل الشهر</div><div class="v">${num(total(sofar, 'income') - total(sofar, 'expense'))}</div><div class="s">لحد يوم ${dayLabel(state.date)}</div></div>
+        </div>`;
     } else {
       tiles = `<div class="grid3">
           ${typeTile('inc', 'income', 'الدخل', inc)}
