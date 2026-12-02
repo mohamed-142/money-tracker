@@ -217,25 +217,27 @@
     return `<h2 class="section-title" id="txList">الحركات</h2><div class="filters">${chips}</div>${summary}${rows}`;
   }
 
+  // Year view: one row per month that has entries, with an income bar and an expense bar
+  // on the same scale and the amounts written next to them. Tapping a row opens that month.
   function yearBlock(yearList) {
     const y = parseYmd(state.date).getFullYear();
     const rows = MONTHS.map((name, m) => {
       const list = txIn(dstr(y, m, 1), dstr(y, m, 31));
       return { name, m, inc: total(list, 'income'), exp: total(list, 'expense') };
-    });
-    const max = Math.max(1, ...rows.map((r) => Math.max(r.inc, r.exp)));
-    const bars = rows.map((r) => `<button type="button" class="bar" data-action="open-month" data-month="${r.m}" aria-label="${r.name}: دخل ${fmt(r.inc)}، مصروف ${fmt(r.exp)}">
-      <i class="bi" style="height:${(r.inc / max) * 100}%"></i><i class="be" style="height:${(r.exp / max) * 100}%"></i></button>`).join('');
-    const labels = rows.map((r) => `<span>${D(r.m + 1)}</span>`).join('');
-    const active = rows.filter((r) => r.inc || r.exp);
-    const list = active.map((r) => `<button type="button" class="item" data-action="open-month" data-month="${r.m}">
-      <span class="main"><span class="t">${r.name}</span><br><span class="sub">دخل ${num(r.inc)} · مصروف ${num(r.exp)}</span></span>
-      <span class="amt" dir="ltr">${fmt(r.inc - r.exp)}</span></button>`).join('');
+    }).filter((r) => r.inc || r.exp);
+    if (!rows.length) return `<div class="card empty"><b>مفيش حركات في السنة دي</b><span>دوس على دخل أو مصروف تحت.</span></div>`;
+    const max = Math.max(...rows.map((r) => Math.max(r.inc, r.exp)));
+    const line = (label, cls, v) => `<span class="mline"><span>${label}</span><span class="track"><span class="fill ${cls}" style="width:${((v / max) * 100).toFixed(1)}%"></span></span><span class="mv">${num(v)}</span></span>`;
+    const months = rows.map((r) => {
+      const left = round2(r.inc - r.exp);
+      return `<button type="button" class="mrow" data-action="open-month" data-month="${r.m}">
+        <span class="mhead"><span>${r.name}</span><span class="mleft ${left < 0 ? 'neg' : 'pos'}">الباقي ${num(left)}</span></span>
+        ${line('دخل', 'bi', r.inc)}${line('مصروف', 'be', r.exp)}</button>`;
+    }).join('');
     return `<h2 class="section-title">الدخل والمصروف لكل شهر</h2>
-      <div class="card"><div class="bars">${bars}</div><div class="barlabels">${labels}</div>
-      <div class="keys"><span><span class="dot" style="background:#1D9E75"></span>دخل</span><span><span class="dot" style="background:#D85A30"></span>مصروف</span></div></div>
-      ${donut(yearList)}
-      ${active.length ? `<h2 class="section-title">باقي كل شهر</h2><div class="card list">${list}</div>` : ''}`;
+      <div class="card list">${months}</div>
+      <p class="hint">دوس على شهر عشان تفتحه.</p>
+      ${donut(yearList)}`;
   }
 
   function home() {
