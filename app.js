@@ -206,7 +206,7 @@
       return `<button type="button" class="pill${on ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${on}">${color ? `<span class="dot" style="background:${color}"></span>` : ''}${esc(label)}</button>`;
     };
     // Expense categories and income categories get their own labelled row.
-    const group = (label, cls, list) => (list.length ? `<div class="fgroup"><span class="flabel ${cls}">${label}</span><div class="filters">${list.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('')}</div></div>` : '');
+    const group = (label, cls, list) => (list.length ? `<div class="fgroup"><span class="flabel ${cls}">${label}</span><div class="filters" data-group="${cls}">${list.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('')}</div></div>` : '');
     const chips = group('مصروف', 'exp', keys.filter(isExp)) + group('دخل', 'inc', keys.filter((k) => !isExp(k)));
     const shown = state.filter ? list.filter((t) => catKey(t) === state.filter) : list;
     let summary = '';
@@ -291,8 +291,8 @@
       <div class="seg">${modes}${hasToday() && (mode !== 'day' || state.date === todayStr()) ? '' : '<button type="button" class="pill ghost" data-action="today">النهارده</button>'}</div>
       ${balances}${tiles}${body}
       <div class="actions"><div class="in">
-        <button type="button" class="btn inc" data-action="add-tx" data-type="income">+ دخل</button>
         <button type="button" class="btn exp" data-action="add-tx" data-type="expense">- مصروف</button>
+        <button type="button" class="btn inc" data-action="add-tx" data-type="income">+ دخل</button>
       </div></div>`;
   }
 
@@ -423,7 +423,19 @@
   // ---------- render ----------
   function render() {
     const screens = { home, cats: catsScreen, usd: usdScreen, settings: settingsScreen };
+    // Redrawing would send each chip row back to its start, so keep where it was scrolled to.
+    const scrolled = {};
+    document.querySelectorAll('.filters[data-group]').forEach((el) => { scrolled[el.dataset.group] = el.scrollLeft; });
     $('#app').innerHTML = screens[state.screen]();
+    document.querySelectorAll('.filters[data-group]').forEach((el) => {
+      if (scrolled[el.dataset.group]) el.scrollLeft = scrolled[el.dataset.group];
+      // Make sure the selected chip is inside the visible part of its row.
+      const on = el.querySelector('.pill.on');
+      if (!on) return;
+      const box = el.getBoundingClientRect(); const r = on.getBoundingClientRect();
+      if (r.left < box.left) el.scrollLeft -= box.left - r.left + 8;
+      else if (r.right > box.right) el.scrollLeft += r.right - box.right + 8;
+    });
     renderSheet();
   }
   function renderSheet() {
