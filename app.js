@@ -105,7 +105,7 @@
   }
 
   // ---------- view state ----------
-  const state = { screen: 'home', mode: 'month', date: todayStr(), catTab: 'expense', editCat: null, sheet: null };
+  const state = { screen: 'home', mode: 'month', date: todayStr(), catTab: 'expense', editCat: null, sheet: null, filter: null };
 
   function range(mode = state.mode, date = state.date) {
     const d = parseYmd(date); const y = d.getFullYear(); const m = d.getMonth();
@@ -147,6 +147,15 @@
     const c = data.categories[type].find((x) => x.id === id);
     return c ? { name: c.name, color: COLORS[c.color % COLORS.length] } : { name: NO_CAT, color: GRAY };
   }
+  // One key per category, e.g. "expense:abc". Entries whose category was deleted share "expense:~none".
+  function catKey(t) {
+    if (t.catId === CONVERT_CAT) return `${t.type}:${CONVERT_CAT}`;
+    return data.categories[t.type].some((c) => c.id === t.catId) ? `${t.type}:${t.catId}` : `${t.type}:~none`;
+  }
+  function keyInfo(key) {
+    const i = key.indexOf(':'); const type = key.slice(0, i); const id = key.slice(i + 1);
+    return id === '~none' ? { name: NO_CAT, color: GRAY } : cat(type, id);
+  }
   const nextColor = (type) => { const used = data.categories[type].map((c) => c.color); let i = 0; while (used.includes(i)) i++; return i; };
 
   // ---------- home ----------
@@ -166,14 +175,10 @@
 
   function donut(list) {
     const sums = new Map();
-    for (const t of list) if (t.type === 'expense') sums.set(t.catId, (sums.get(t.catId) || 0) + t.amount);
-    const all = [...sums.values()].reduce((a, b) => a + b, 0);
+    for (const t of list) if (t.type === 'expense') sums.set(catKey(t), (sums.get(catKey(t)) || 0) + t.amount);
+    const all = [...sums.values()].reduce((x, y) => x + y, 0);
     if (!all) return '';
-    let parts = [...sums.entries()].map(([id, v]) => ({ ...cat('expense', id), v })).sort((a, b) => b.v - a.v);
-    if (parts.length > 6) {
-      const rest = parts.slice(5).reduce((s, p) => s + p.v, 0);
-      parts = [...parts.slice(0, 5), { name: 'أخرى', color: GRAY, v: rest }];
-    }
+    const parts = [...sums.entries()].map(([key, v]) => ({ key, ...keyInfo(key), v })).sort((x, y) => y.v - x.v);
     let acc = 0;
     const arcs = parts.map((p) => {
       const share = (p.v / all) * 100;
@@ -181,12 +186,38 @@
       acc += share;
       return arc;
     }).join('');
-    const legend = parts.map((p) => `<div class="row"><span><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span><span>${D(Math.round((p.v / all) * 100))}%</span></div>`).join('');
+    const legend = parts.map((p) => `<button type="button" class="legrow${state.filter === p.key ? ' on' : ''}" data-action="filter" data-key="${esc(p.key)}" data-scroll="1" aria-pressed="${state.filter === p.key}">
+      <span class="n"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span><span class="a">${num(p.v)}</span><span class="p">${D(Math.round((p.v / all) * 100))}%</span></button>`).join('');
     return `<h2 class="section-title">المصروف حسب الفئة</h2>
-      <div class="card donut"><svg viewBox="0 0 42 42" role="img" aria-label="رسم دائري للمصروف حسب الفئة">${arcs}</svg><div class="legend">${legend}</div></div>`;
+      <div class="card donut"><svg viewBox="0 0 42 42" role="img" aria-label="رسم دائري للمصروف حسب الفئة">${arcs}</svg><div class="legend">${legend}</div></div>
+      <p class="hint">دوس على فئة عشان تشوف حركاتها.</p>`;
   }
 
-  function yearBlock() {
+  // Transaction list with category filter chips. The filter only narrows this list;
+  // the totals and the chart above always cover the whole period.
+  function txSection(list, showDate) {
+    const totals = new Map();
+    for (const t of list) totals.set(catKey(t), (totals.get(catKey(t)) || 0) + t.amount);
+    if (state.filter && !totals.has(state.filter)) totals.set(state.filter, 0);
+    const isExp = (k) => k.startsWith('expense:');
+    const keys = [...totals.keys()].sort((x, y) => (isExp(x) === isExp(y) ? totals.get(y) - totals.get(x) : isExp(x) ? -1 : 1));
+    const chip = (key, label, color) => {
+      const on = (state.filter || '') === key;
+      return `<button type="button" class="pill${on ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${on}">${color ? `<span class="dot" style="background:${color}"></span>` : ''}${esc(label)}</button>`;
+    };
+    const chips = chip('', 'الكل') + keys.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('');
+    const shown = state.filter ? list.filter((t) => catKey(t) === state.filter) : list;
+    let summary = '';
+    if (state.filter) {
+      const sum = round2(shown.reduce((x, t) => x + t.amount, 0));
+      summary = `<p class="hint" id="filterSummary">${esc(keyInfo(state.filter).name)}: ${D(shown.length)} حركة · المجموع ${num(sum)}</p>`;
+    }
+    const rows = shown.length ? `<div class="card list">${newestFirst(shown).map((t) => txRow(t, showDate)).join('')}</div>`
+      : `<div class="card empty"><span>مفيش حركات في الفئة دي في الفترة دي.</span></div>`;
+    return `<h2 class="section-title" id="txList">الحركات</h2><div class="filters">${chips}</div>${summary}${rows}`;
+  }
+
+  function yearBlock(yearList) {
     const y = parseYmd(state.date).getFullYear();
     const rows = MONTHS.map((name, m) => {
       const list = txIn(dstr(y, m, 1), dstr(y, m, 31));
@@ -203,6 +234,7 @@
     return `<h2 class="section-title">الدخل والمصروف لكل شهر</h2>
       <div class="card"><div class="bars">${bars}</div><div class="barlabels">${labels}</div>
       <div class="keys"><span><span class="dot" style="background:#1D9E75"></span>دخل</span><span><span class="dot" style="background:#D85A30"></span>مصروف</span></div></div>
+      ${donut(yearList)}
       ${active.length ? `<h2 class="section-title">باقي كل شهر</h2><div class="card list">${list}</div>` : ''}`;
   }
 
@@ -236,9 +268,9 @@
     }
 
     let body;
-    if (mode === 'year') body = yearBlock();
-    else if (!list.length) body = `<div class="card empty"><b>سجّل أول حركة</b><span>دوس على دخل أو مصروف تحت.</span></div>`;
-    else body = `${mode === 'month' ? donut(list) : ''}<h2 class="section-title">الحركات</h2><div class="card list">${newestFirst(list).map((t) => txRow(t, mode === 'month')).join('')}</div>`;
+    if (mode === 'year') body = yearBlock(list) + (state.filter ? txSection(list, true) : '');
+    else if (!list.length && !state.filter) body = `<div class="card empty"><b>سجّل أول حركة</b><span>دوس على دخل أو مصروف تحت.</span></div>`;
+    else body = (mode === 'month' ? donut(list) : '') + txSection(list, mode === 'month');
 
     const modes = Object.keys(MODE_LABEL).map((m) => `<button type="button" class="pill${m === mode ? ' on' : ''}" data-action="mode" data-mode="${m}" aria-pressed="${m === mode}">${MODE_LABEL[m]}</button>`).join('');
 
@@ -577,6 +609,12 @@
       case 'mode': state.mode = a.mode; snap(); render(); break;
       case 'shift': shift(Number(a.dir)); render(); break;
       case 'today': state.date = todayStr(); render(); break;
+      case 'filter': {
+        state.filter = a.key && a.key !== state.filter ? a.key : null;
+        render();
+        if (a.scroll && state.filter) { const h = $('#txList'); if (h) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+        break;
+      }
       case 'open-month': { const y = parseYmd(state.date).getFullYear(); state.mode = 'month'; state.date = dstr(y, Number(a.month), 1); snap(); render(); window.scrollTo(0, 0); break; }
       case 'add-tx': openSheet({ kind: 'tx', type: a.type }); break;
       case 'edit-tx': { const t = data.tx.find((x) => x.id === a.id); if (t) openSheet(t.usdId ? { kind: 'convert', id: t.usdId } : { kind: 'tx', id: t.id }); break; }
