@@ -205,7 +205,9 @@
       const on = (state.filter || '') === key;
       return `<button type="button" class="pill${on ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${on}">${color ? `<span class="dot" style="background:${color}"></span>` : ''}${esc(label)}</button>`;
     };
-    const chips = chip('', 'الكل') + keys.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('');
+    // Expense categories and income categories get their own labelled row.
+    const group = (label, cls, list) => (list.length ? `<div class="fgroup"><span class="flabel ${cls}">${label}</span><div class="filters">${list.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('')}</div></div>` : '');
+    const chips = group('مصروف', 'exp', keys.filter(isExp)) + group('دخل', 'inc', keys.filter((k) => !isExp(k)));
     const shown = state.filter ? list.filter((t) => catKey(t) === state.filter) : list;
     let summary = '';
     if (state.filter) {
@@ -214,7 +216,7 @@
     }
     const rows = shown.length ? `<div class="card list">${newestFirst(shown).map((t) => txRow(t, showDate)).join('')}</div>`
       : `<div class="card empty"><span>مفيش حركات في الفئة دي في الفترة دي.</span></div>`;
-    return `<h2 class="section-title" id="txList">الحركات</h2><div class="filters">${chips}</div>${summary}${rows}`;
+    return `<div class="row" id="txList"><h2 class="section-title">الحركات</h2>${chip('', 'الكل')}</div>${chips}${summary}${rows}`;
   }
 
   // Year view: one row per month that has entries, with an income bar and an expense bar

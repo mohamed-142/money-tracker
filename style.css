@@ -119,7 +119,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, label.chip:fo
 .legrow .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .legrow .a { font-weight: 600; white-space: nowrap; }
 .legrow .p { color: var(--muted); font-size: 12px; min-width: 34px; text-align: end; }
-.filters { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.fgroup { display: flex; align-items: center; gap: 8px; }
+.flabel { flex: none; min-width: 46px; font-size: 12px; font-weight: 600; }
+.flabel.exp { color: var(--exp-text); }
+.flabel.inc { color: var(--inc-text); }
+.filters { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
 .filters::-webkit-scrollbar { display: none; }
 .filters .pill { flex: none; white-space: nowrap; display: inline-flex; align-items: center; }
 .pill.on .dot { box-shadow: 0 0 0 1.5px #fff; }
