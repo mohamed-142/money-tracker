@@ -156,6 +156,9 @@
     const i = key.indexOf(':'); const type = key.slice(0, i); const id = key.slice(i + 1);
     return id === '~none' ? { name: NO_CAT, color: GRAY } : cat(type, id);
   }
+  const ALL_OF = { 'income:*': 'كل الدخل', 'expense:*': 'كل المصروف' };
+  const matches = (t, key) => (ALL_OF[key] ? `${t.type}:*` === key : catKey(t) === key);
+  const filterName = (key) => ALL_OF[key] || keyInfo(key).name;
   const nextColor = (type) => { const used = data.categories[type].map((c) => c.color); let i = 0; while (used.includes(i)) i++; return i; };
 
   // ---------- home ----------
@@ -198,7 +201,7 @@
   function txSection(list, showDate) {
     const totals = new Map();
     for (const t of list) totals.set(catKey(t), (totals.get(catKey(t)) || 0) + t.amount);
-    if (state.filter && !totals.has(state.filter)) totals.set(state.filter, 0);
+    if (state.filter && !ALL_OF[state.filter] && !totals.has(state.filter)) totals.set(state.filter, 0);
     const isExp = (k) => k.startsWith('expense:');
     const keys = [...totals.keys()].sort((x, y) => (isExp(x) === isExp(y) ? totals.get(y) - totals.get(x) : isExp(x) ? -1 : 1));
     const chip = (key, label, color) => {
@@ -206,16 +209,16 @@
       return `<button type="button" class="pill${on ? ' on' : ''}" data-action="filter" data-key="${esc(key)}" aria-pressed="${on}">${color ? `<span class="dot" style="background:${color}"></span>` : ''}${esc(label)}</button>`;
     };
     // Expense categories and income categories get their own labelled row.
-    const group = (label, cls, list) => (list.length ? `<div class="fgroup"><span class="flabel ${cls}">${label}</span><div class="filters" data-group="${cls}">${list.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('')}</div></div>` : '');
-    const chips = group('مصروف', 'exp', keys.filter(isExp)) + group('دخل', 'inc', keys.filter((k) => !isExp(k)));
-    const shown = state.filter ? list.filter((t) => catKey(t) === state.filter) : list;
+    const group = (label, cls, type, list) => (list.length ? `<div class="fgroup"><button type="button" class="flabel ${cls}${state.filter === `${type}:*` ? ' on' : ''}" data-action="filter" data-key="${type}:*" aria-pressed="${state.filter === `${type}:*`}">${label}</button><div class="filters" data-group="${cls}">${list.map((k) => { const i = keyInfo(k); return chip(k, i.name, i.color); }).join('')}</div></div>` : '');
+    const chips = group('مصروف', 'exp', 'expense', keys.filter(isExp)) + group('دخل', 'inc', 'income', keys.filter((k) => !isExp(k)));
+    const shown = state.filter ? list.filter((t) => matches(t, state.filter)) : list;
     let summary = '';
     if (state.filter) {
       const sum = round2(shown.reduce((x, t) => x + t.amount, 0));
-      summary = `<p class="hint" id="filterSummary">${esc(keyInfo(state.filter).name)}: ${D(shown.length)} حركة · المجموع ${num(sum)}</p>`;
+      summary = `<p class="hint" id="filterSummary">${esc(filterName(state.filter))}: ${D(shown.length)} حركة · المجموع ${num(sum)}</p>`;
     }
     const rows = shown.length ? `<div class="card list">${newestFirst(shown).map((t) => txRow(t, showDate)).join('')}</div>`
-      : `<div class="card empty"><span>مفيش حركات في الفئة دي في الفترة دي.</span></div>`;
+      : `<div class="card empty"><span>مفيش حركات هنا في الفترة دي.</span></div>`;
     return `<div class="row" id="txList"><h2 class="section-title">الحركات</h2>${chip('', 'الكل')}</div>${chips}${summary}${rows}`;
   }
 
@@ -249,24 +252,29 @@
     const mode = state.mode;
     const past = r.to < todayStr();
 
-    const balances = mode === 'day' ? '' : `<div class="grid2">
+    // Both balances show in every view, counted up to the end of the selected period.
+    const balances = `<div class="grid2">
         <div class="bal main"><div class="k">رصيد الجنيه</div><div class="v">${num(egpBalance(r.to))}</div></div>
         <button type="button" class="bal" data-action="go" data-screen="usd"><div class="k">رصيد الدولار ‹</div><div class="v">${usdNum(usdBalance(r.to))}</div></button>
-      </div>${past ? `<p class="hint">الرصيد لحد آخر ${periodLabel()}</p>` : ''}`;
+      </div>${past ? `<p class="hint">${mode === 'day' ? `الرصيد لحد يوم ${periodLabel()}` : `الرصيد لحد آخر ${periodLabel()}`}</p>` : ''}`;
 
+    const typeTile = (cls, type, label, v) => {
+      const on = state.filter === `${type}:*`;
+      return `<button type="button" class="tile ${cls}${on ? ' on' : ''}" data-action="filter" data-key="${type}:*" data-scroll="1" aria-pressed="${on}"><span class="k">${label}</span><span class="v">${num(v)}</span></button>`;
+    };
     let tiles;
     if (mode === 'day') {
       const m = range('month');
       const sofar = txIn(m.from, state.date);
       tiles = `<div class="grid2">
-          <div class="tile inc"><div class="k">دخل اليوم</div><div class="v">${num(inc)}</div></div>
-          <div class="tile exp"><div class="k">مصروف اليوم</div><div class="v">${num(exp)}</div></div>
+          ${typeTile('inc', 'income', 'دخل اليوم', inc)}
+          ${typeTile('exp', 'expense', 'مصروف اليوم', exp)}
         </div>
         <div class="tile"><div class="k">فاضل من دخل الشهر</div><div class="v">${num(total(sofar, 'income') - total(sofar, 'expense'))}</div><div class="s">لحد يوم ${dayLabel(state.date)}</div></div>`;
     } else {
       tiles = `<div class="grid3">
-          <div class="tile inc"><div class="k">الدخل</div><div class="v">${num(inc)}</div></div>
-          <div class="tile exp"><div class="k">المصروف</div><div class="v">${num(exp)}</div></div>
+          ${typeTile('inc', 'income', 'الدخل', inc)}
+          ${typeTile('exp', 'expense', 'المصروف', exp)}
           <div class="tile"><div class="k">${mode === 'month' ? 'باقي الشهر' : 'باقي السنة'}</div><div class="v">${num(inc - exp)}</div></div>
         </div>`;
     }
