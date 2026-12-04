@@ -85,8 +85,53 @@
   }
   function save() {
     if (!storageOk) return;
-    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('الحفظ فشل. خد نسخة احتياطية من الإعدادات.'); }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(data));
+      // Stays set until the cloud confirms it has this change (sync.js clears it).
+      localStorage.setItem(KEY + ':dirty', '1');
+    } catch (e) { toast('الحفظ فشل. خد نسخة احتياطية من الإعدادات.'); }
+    if (bridge.onSave) bridge.onSave();
   }
+
+  // ---------- cloud sync bridge ----------
+  // sync.js (a separate module) signs the user in and mirrors the data to their account.
+  // This file only shows the status and hands data in and out; it works the same if sync.js never loads.
+  let sync = { state: 'loading' }; // loading | unset | error | out | in (+ email, pending)
+  const bridge = window.MoneyApp = {
+    KEY,
+    get: () => data,
+    normalize,
+    toast: (m) => toast(m),
+    onSave: null, signIn: null, signOut: null,
+    // New data arrived from the account: keep it and redraw without disturbing an open form.
+    replace(raw) {
+      data = normalize(raw);
+      try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+      const typing = document.activeElement && document.activeElement.closest('#app input');
+      if (typing) document.activeElement.addEventListener('blur', () => renderMain(), { once: true });
+      else renderMain();
+    },
+    setSync(next) {
+      sync = next;
+      const box = $('#syncBox'); if (box) box.innerHTML = syncBox();
+      const hint = $('#syncHint'); if (hint) hint.innerHTML = syncHint();
+    },
+  };
+  setTimeout(() => { if (sync.state === 'loading') bridge.setSync({ state: 'error' }); }, 15000);
+
+  function syncBox() {
+    const s = sync;
+    if (s.state === 'in') return `<div class="label">الحفظ على حسابك</div>
+      <div class="syncline"><b dir="ltr">${esc(s.email || '')}</b><span class="${s.pending ? 'wait' : 'ok'}">${s.pending ? 'في تغييرات مستنية النت' : 'كل حاجة محفوظة على حسابك'}</span></div>
+      <button type="button" class="btn block" data-action="sync-out">تسجيل الخروج</button>`;
+    if (s.state === 'out') return `<div class="label">الحفظ على حسابك</div>
+      <p class="syncnote">البيانات دلوقتي على الموبايل ده بس. سجّل الدخول مرة واحدة وكل حركة هتتحفظ لوحدها على حسابك، وترجع لو اتمسحت من الموبايل.</p>
+      <button type="button" class="btn primary block" data-action="sync-in">تسجيل الدخول بجوجل</button>`;
+    const msg = { loading: 'جاري التحميل…', unset: 'الحفظ على الحساب لسه مش متظبط.', error: 'الحفظ على الحساب مش متاح دلوقتي. افتح التطبيق تاني والنت شغال.' }[s.state];
+    return `<div class="label">الحفظ على حسابك</div><p class="syncnote">${msg}</p>`;
+  }
+  const syncHint = () => (sync.state === 'out'
+    ? '<button type="button" class="syncwarn" data-action="go" data-screen="settings">البيانات على الموبايل ده بس. دوس هنا عشان تتحفظ على حسابك ‹</button>' : '');
 
   let data = load();
 
@@ -291,6 +336,7 @@
         <button type="button" class="iconbtn" data-action="go" data-screen="cats" aria-label="الفئات">${ICON.cats}</button>
         <button type="button" class="iconbtn" data-action="go" data-screen="settings" aria-label="الإعدادات">${ICON.settings}</button>
       </div></header>
+      <div id="syncHint">${syncHint()}</div>
       <div class="row">
         <button type="button" class="iconbtn" data-action="shift" data-dir="-1" aria-label="السابق">${ICON.prev}</button>
         <span class="period">${periodLabel()}</span>
@@ -356,7 +402,7 @@
       <div class="card"><div class="label">شكل الأرقام</div><div class="seg" style="justify-content:flex-start;margin-top:6px">${dg}</div></div>
       <div class="card"><div class="label">النسخة الاحتياطية</div>
         <div class="btns" style="margin-top:6px"><button type="button" class="btn" data-action="export">حفظ نسخة</button><button type="button" class="btn" data-action="import">استرجاع نسخة</button></div></div>
-      <p class="hint">البيانات محفوظة على الجهاز ده وفي المتصفح ده بس.</p>`;
+      <div class="card" id="syncBox" style="display:flex;flex-direction:column;gap:8px">${syncBox()}</div>`;
   }
 
   // ---------- sheets (forms) ----------
@@ -429,7 +475,8 @@
   }
 
   // ---------- render ----------
-  function render() {
+  function render() { renderMain(); renderSheet(); }
+  function renderMain() {
     const screens = { home, cats: catsScreen, usd: usdScreen, settings: settingsScreen };
     // Redrawing would send each chip row back to its start, so keep where it was scrolled to.
     const scrolled = {};
@@ -444,7 +491,6 @@
       if (r.left < box.left) el.scrollLeft -= box.left - r.left + 8;
       else if (r.right > box.right) el.scrollLeft += r.right - box.right + 8;
     });
-    renderSheet();
   }
   function renderSheet() {
     const s = state.sheet;
@@ -656,6 +702,8 @@
       case 'digits': data.digits = a.digits; save(); render(); break;
       case 'export': exportData(); break;
       case 'import': $('#importFile').click(); break;
+      case 'sync-in': if (bridge.signIn) bridge.signIn(); break;
+      case 'sync-out': if (bridge.signOut) bridge.signOut(); break;
     }
   });
 

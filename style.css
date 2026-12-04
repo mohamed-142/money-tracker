@@ -268,3 +268,11 @@ textarea.input { resize: vertical; min-height: 64px; }
 }
 
 [hidden] { display: none !important; }
+
+/* ---------- cloud sync ---------- */
+#syncHint:empty { display: none; }
+.syncwarn { width: 100%; padding: 10px 14px; border-radius: var(--radius); background: var(--exp-bg); color: var(--exp-text); font-size: 13px; text-align: start; }
+.syncnote { margin: 0; font-size: 13px; color: var(--muted); }
+.syncline { display: flex; flex-direction: column; gap: 2px; font-size: 13px; overflow-wrap: anywhere; }
+.syncline .ok { color: #0B6B4F; }
+.syncline .wait { color: #A2401F; }
